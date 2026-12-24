@@ -84,6 +84,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     from tuxtoys.api import MOUSE_BUS_NAME, MOUSE_INTERFACE, MOUSE_PATH
+    from tuxtoys.core.helper_process import quit_with_daemon
     from tuxtoys.inputwatch.detect import Event
 
     bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
@@ -197,6 +198,7 @@ def main(argv: list[str] | None = None) -> int:
     threading.Thread(target=watch, name="inputwatch", daemon=True).start()
     for number in (signal.SIGTERM, signal.SIGINT):
         GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, number, Gtk.main_quit)
+    quit_with_daemon(Gtk.main_quit)
     log.info("running %s", ", ".join(sorted(running)) or "no tool")
     Gtk.main()
     return 0

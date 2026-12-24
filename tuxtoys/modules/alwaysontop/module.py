@@ -24,8 +24,6 @@ own: added when missing unless their keys are taken, taken away only on the user
 """
 
 import logging
-import os
-import subprocess
 import sys
 from collections.abc import Callable, Mapping
 from pathlib import Path
@@ -36,7 +34,8 @@ from gi.repository import Gio, GLib
 from tuxtoys.api import ALWAYSONTOP_INTERFACE as INTERFACE
 from tuxtoys.api import ALWAYSONTOP_PATH as OBJECT_PATH
 from tuxtoys.api import ALWAYSONTOP_SETTINGS
-from tuxtoys.core import accel
+from tuxtoys.core import accel, helper_process
+from tuxtoys.core.helper_process import Process
 from tuxtoys.core.i18n import _
 from tuxtoys.core.nemo_action import INSTALLED_ROOT, LIBEXEC, PACKAGE_ROOT
 from tuxtoys.modules.alwaysontop.options import (
@@ -121,17 +120,6 @@ def helper_command(options: Options, package_root: Path = PACKAGE_ROOT) -> list[
     return [sys.executable, "-m", "tuxtoys.alwaysontop", *arguments]
 
 
-class Helper(Protocol):
-    def poll(self) -> int | None: ...
-    def terminate(self) -> None: ...
-    def wait(self, timeout: float | None = None) -> int: ...
-
-
-def start_helper(command: list[str]) -> Helper:
-    environment = {**os.environ, "PYTHONPATH": str(PACKAGE_ROOT)}
-    return subprocess.Popen(command, env=environment)
-
-
 class AlwaysOnTop(Module):
     id: ClassVar[str] = "alwaysontop"
     name: ClassVar[str] = _("Always on Top")
@@ -143,13 +131,13 @@ class AlwaysOnTop(Module):
     def __init__(
         self,
         make_keybindings: Callable[[], Keybindings] = cinnamon_keybindings,
-        start: Callable[[list[str]], Helper] = start_helper,
+        start: Callable[[list[str]], Process] = helper_process.start,
     ) -> None:
         """The daemon uses the defaults; the tests hand in stand-ins for both."""
         self._make_keybindings = make_keybindings
         self._start = start
         self._keybindings: Keybindings | None = None
-        self._helper: Helper | None = None
+        self._helper: Process | None = None
         self._options = Options()
         self._shortcut_problem = ""
         self._opacity_problem = ""
@@ -273,13 +261,7 @@ class AlwaysOnTop(Module):
 
     def _stop_helper(self) -> None:
         helper, self._helper = self._helper, None
-        if helper is None or helper.poll() is not None:
-            return
-        helper.terminate()
-        try:
-            helper.wait(timeout=2)
-        except subprocess.TimeoutExpired:
-            log.warning("the frame helper did not stop")
+        helper_process.stop(helper, "the frame helper")
 
     def _emit(self) -> None:
         if self._bus is None or not self._registration:

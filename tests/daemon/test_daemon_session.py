@@ -2,6 +2,7 @@
 session and are skipped anywhere else, CI included, and also while TuxToys is running.
 """
 
+import json
 import os
 import signal
 import subprocess
@@ -17,18 +18,19 @@ pytest.importorskip("gi", reason="PyGObject is not installed")
 from gi.repository import Gio, GLib
 
 from tuxtoys import BUS_NAME
+from tuxtoys.api import MOUSE_BUS_NAME
 from tuxtoys.modules.awake import module as awake
 
 CHECKOUT = Path(__file__).parents[2]
 
 
-def owned(bus: Gio.DBusConnection) -> bool:
+def owned(bus: Gio.DBusConnection, name: str = BUS_NAME) -> bool:
     (answer,) = bus.call_sync(
         "org.freedesktop.DBus",
         "/org/freedesktop/DBus",
         "org.freedesktop.DBus",
         "NameHasOwner",
-        GLib.Variant("(s)", (BUS_NAME,)),
+        GLib.Variant("(s)", (name,)),
         GLib.VariantType("(b)"),
         Gio.DBusCallFlags.NONE,
         -1,
@@ -153,3 +155,17 @@ def test_the_command_line_talks_to_the_daemon(
     assert listing.returncode == 0
     rows = [line.split(maxsplit=2) for line in listing.stdout.splitlines()]
     assert rows[:2] == [["awake", "on", "Awake"], ["lightswitch", "off", "Light Switch"]]
+
+
+@pytest.mark.skipif(not os.environ.get("DISPLAY"), reason="no display")
+def test_the_mouse_helper_does_not_outlive_a_killed_daemon(
+    bus: Gio.DBusConnection, start: Callable[[], subprocess.Popen[str]], tmp_path: Path
+) -> None:
+    config = tmp_path / "tuxtoys" / "config.json"
+    config.parent.mkdir()
+    config.write_text(json.dumps({"modules": {"cursorhide": {"enabled": True}}}))
+    daemon = start()
+    assert soon(lambda: owned(bus, MOUSE_BUS_NAME), 10), "the mouse tools' helper never came up"
+    daemon.kill()
+    daemon.wait()
+    assert soon(lambda: not owned(bus, MOUSE_BUS_NAME)), "the helper still watches the mouse"

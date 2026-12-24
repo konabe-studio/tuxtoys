@@ -32,6 +32,7 @@ def main(argv: list[str] | None = None) -> int:
         from gi.repository import GLib, Gtk
 
         from tuxtoys.alwaysontop.border import Borders, Sounds, Style, parse_color, theme_accent
+        from tuxtoys.core.helper_process import quit_with_daemon
         from tuxtoys.platform.x11 import AboveWindows
     except (ImportError, ValueError) as error:
         log.error("cannot draw frames: %s", error)
@@ -45,6 +46,7 @@ def main(argv: list[str] | None = None) -> int:
     windows = AboveWindows(borders.show, args.exclude)
     for number in (signal.SIGTERM, signal.SIGINT):
         GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, number, Gtk.main_quit)
+    quit_with_daemon(Gtk.main_quit)
     log.info("following windows kept above%s", "" if args.border else ", without frames")
     Gtk.main()
     windows.let_go()
