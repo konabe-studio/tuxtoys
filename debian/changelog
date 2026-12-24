@@ -1,6 +1,12 @@
 tuxtoys (0.6.0~dev) UNRELEASED; urgency=medium
 
-  * Development build, nothing new yet.
+  * When the daemon crashes, the mouse tools' and Always on Top's helpers stop
+    with it, rather than running on out of reach of the settings. A helper
+    that hangs is killed.
+  * A tool that fails while it is being made or its settings read no longer
+    keeps the daemon and the other tools from starting.
+  * Backups of /etc/hosts and /etc/environment keep the file's owner and
+    permissions, so they are open to no more users than the file is.
 
  -- Kōnabe Studio <konabe@proton.me>  Tue, 17 Nov 2026 10:54:00 +0100
 
