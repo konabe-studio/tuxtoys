@@ -7,29 +7,17 @@ that fails. The tools' modules share the one MouseHelper of the daemon.
 
 import json
 import logging
-import os
-import subprocess
 import sys
 from collections.abc import Callable, Mapping
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any
 
+from tuxtoys.core.helper_process import Process, start, stop
 from tuxtoys.core.nemo_action import INSTALLED_ROOT, LIBEXEC, PACKAGE_ROOT
 
 log = logging.getLogger(__name__)
 
 HELPER = "tuxtoys-mouse-utilities"
-
-
-class Process(Protocol):
-    def poll(self) -> int | None: ...
-    def terminate(self) -> None: ...
-    def wait(self, timeout: float | None = None) -> int: ...
-
-
-def start_process(command: list[str]) -> Process:
-    environment = {**os.environ, "PYTHONPATH": str(PACKAGE_ROOT)}
-    return subprocess.Popen(command, env=environment)
 
 
 # Hands a running helper one tool's new settings; whether it took them.
@@ -77,7 +65,7 @@ def helper_command(
 class MouseHelper:
     def __init__(
         self,
-        start: Callable[[list[str]], Process] = start_process,
+        start: Callable[[list[str]], Process] = start,
         send: Send = send_settings,
     ) -> None:
         """The tests hand in a start and a send of their own."""
@@ -119,13 +107,7 @@ class MouseHelper:
 
     def _stop(self) -> None:
         process, self._process = self._process, None
-        if process is None or process.poll() is not None:
-            return
-        process.terminate()
-        try:
-            process.wait(timeout=2)
-        except subprocess.TimeoutExpired:
-            log.warning("the mouse tools' helper did not stop")
+        stop(process, "the mouse tools' helper")
 
 
 _shared: MouseHelper | None = None
