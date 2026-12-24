@@ -101,6 +101,16 @@ def test_owner_and_mode_are_kept(hosts: Path) -> None:
     assert hosts.stat().st_mode & 0o777 == 0o640
 
 
+@pytest.mark.skipif(os.name == "nt", reason="file modes")
+@pytest.mark.parametrize("mode", [0o600, 0o640, 0o644])
+def test_a_backup_is_open_to_no_more_users_than_the_file(hosts: Path, mode: int) -> None:
+    hosts.chmod(mode)
+    assert run(hosts, ["--expect", sha(OLD), "--backup"])[0] == SAVED
+    (backup,) = (hosts.parent.parent / "backups").iterdir()
+    assert backup.stat().st_mode & 0o777 == mode
+    assert backup.read_text() == OLD
+
+
 def test_missing_file(tmp_path: Path) -> None:
     status, reason = run(tmp_path / "hosts", ["--expect", sha(OLD)])
     assert status == FAILED
