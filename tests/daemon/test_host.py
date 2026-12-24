@@ -24,6 +24,8 @@ def fake(
     recorder: Recorder,
     *,
     default: bool = True,
+    fail_init: bool = False,
+    fail_read: bool = False,
     fail_enable: bool = False,
     fail_disable: bool = False,
 ) -> ModuleLoader:
@@ -32,6 +34,10 @@ def fake(
         name: ClassVar[str] = module_id
         description: ClassVar[str] = ""
         enabled_by_default: ClassVar[bool] = default
+
+        def __init__(self) -> None:
+            if fail_init:
+                raise RuntimeError("init broke")
 
         def enable(self, context: Context) -> None:
             recorder.calls.append(f"enable {module_id}")
@@ -46,6 +52,8 @@ def fake(
 
         @classmethod
         def read_settings(cls, section: Mapping[str, Any]) -> dict[str, Any]:
+            if fail_read:
+                raise RuntimeError("read broke")
             return {"x": int(section["x"])} if "x" in section else {}
 
         def apply_settings(self, settings: Mapping[str, Any]) -> None:
@@ -129,6 +137,18 @@ def test_a_module_that_fails_to_switch_on_is_cleaned_up_and_the_rest_carry_on(
     assert recorder.calls == ["enable a", "disable a", "enable b"]
     assert host.states == {"a": State.FAILED, "b": State.ON}
     assert host.errors == {"a": "RuntimeError: enable broke"}
+
+
+@pytest.mark.parametrize("step", ["init", "read"])
+def test_a_module_that_fails_before_it_is_switched_on_fails_alone(
+    recorder: Recorder, step: str
+) -> None:
+    broken = fake("a", recorder, **{f"fail_{step}": True})
+    host = ModuleHost({"a": broken, "b": fake("b", recorder)})
+    host.apply(Config(), BUS)
+    assert recorder.calls == ["enable b"]  # nothing of a's to clean up
+    assert host.states == {"a": State.FAILED, "b": State.ON}
+    assert host.errors == {"a": f"RuntimeError: {step} broke"}
 
 
 def test_a_failed_module_is_tried_again_on_the_next_apply(recorder: Recorder) -> None:

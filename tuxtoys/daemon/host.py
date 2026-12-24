@@ -1,7 +1,7 @@
 """Switches the modules on and off, each fenced off from the others.
 
-A module that fails to import, or raises while being switched on or off, is logged and
-marked failed. The daemon and every other module carry on.
+A module that fails to import, or raises while being made, reading its settings, or being
+switched on or off, is logged and marked failed. The daemon and every other module carry on.
 """
 
 import importlib
@@ -70,12 +70,7 @@ class ModuleHost:
             if not isinstance(wanted, bool):
                 wanted = module_class.enabled_by_default
             if wanted and module_id not in self._running:
-                context = Context(
-                    bus,
-                    module_class.read_settings(section),
-                    partial(self._set_settings, module_id),
-                )
-                self._enable(module_id, module_class, context)
+                self._enable(module_id, module_class, section, bus)
             elif not wanted and module_id in self._running:
                 self._switched_off(module_id)
                 self._disable(module_id)
@@ -139,13 +134,19 @@ class ModuleHost:
                 self._classes[module_id] = None
         return self._classes[module_id]
 
-    def _enable(self, module_id: str, module_class: type[Module], context: Context) -> None:
-        module = module_class()
+    def _enable(
+        self, module_id: str, module_class: type[Module], section: Mapping[str, Any], bus: object
+    ) -> None:
+        module = None
         try:
-            module.enable(context)
+            settings = module_class.read_settings(section)
+            module = module_class()
+            module.enable(Context(bus, settings, partial(self._set_settings, module_id)))
         except Exception as error:
             log.exception("module %s could not be switched on", module_id)
             self._fail(module_id, error)
+            if module is None:  # nothing was switched on yet
+                return
             try:
                 module.disable()
             except Exception:
